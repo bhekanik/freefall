@@ -489,7 +489,7 @@ struct SettingsView: View {
                      ? "Spoken on this Mac: no key, nothing leaves your computer. The talk keys or Esc stop it at once."
                      : state.voiceEngine == .custom
                         ? (Speech.validatedCustomEndpoint(state.voiceEndpoint).flatMap(\.host).map { host in
-                            "Each reply's text goes to \(host) as OpenAI-compatible 24 kHz PCM and plays as it streams. The talk keys or Esc stop it at once."
+                            "Freefall sends each reply's text to \(host). The service returns 24 kHz PCM audio, which plays as it arrives. The talk keys or Esc stop it at once."
                         } ?? "Enter an endpoint and model above. Until then replies are spoken on this Mac.")
                         : (KeychainStore.has(account: "OPENAI_API_KEY")
                            ? "Each reply's text goes to OpenAI with your OpenAI key and plays as it streams. The talk keys or Esc stop it at once."
