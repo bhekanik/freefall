@@ -162,7 +162,13 @@ struct PopoverView: View {
 
     var askField: some View {
         HStack(spacing: 8) {
-            Button { state.listening ? state.stopListening() : state.startListening() } label: {
+            Button {
+                if state.handsFreeEnabled {
+                    state.toggleHandsFree()
+                } else {
+                    state.listening ? state.stopListening() : state.startListening()
+                }
+            } label: {
                 ZStack {
                     Circle().fill(state.listening ? P.canopy : Color.clear)
                     Circle().stroke(state.listening ? Color.clear : P.canopy, lineWidth: 1.2)
@@ -192,15 +198,23 @@ struct PopoverView: View {
     /// shortcut that already existed), plus the instant commands.
     var talkHint: some View {
         HStack(spacing: 6) {
-            Text("Hold").font(T.caption).foregroundStyle(P.ink2)
-            Keycap(text: state.companion.talk.display)
-            Text("to talk from any app").font(T.caption).foregroundStyle(P.ink2)
+            if state.handsFreeEnabled {
+                Text(state.handsFreeActive ? "Listening hands-free" : "Press").font(T.caption).foregroundStyle(state.handsFreeActive ? P.canopy : P.ink2)
+                Keycap(text: state.companion.talk.display)
+                Text(state.handsFreeActive ? "to stop" : "for hands-free").font(T.caption).foregroundStyle(P.ink2)
+            } else {
+                Text("Hold").font(T.caption).foregroundStyle(P.ink2)
+                Keycap(text: state.companion.talk.display)
+                Text("to talk from any app").font(T.caption).foregroundStyle(P.ink2)
+            }
             Spacer(minLength: 4)
             Text("Instant: \u{201C}scroll down\u{201D}").font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
                 .help("Instant commands need no model: " + Freefall.instantExamples.joined(separator: ", "))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Talk shortcut: hold \(state.companion.talk.words), from any app")
+        .accessibilityLabel(state.handsFreeEnabled
+                            ? "Talk shortcut: press \(state.companion.talk.words) to toggle hands-free"
+                            : "Talk shortcut: hold \(state.companion.talk.words), from any app")
     }
 
     /// Under the talk hint: the shortcut was changed for this Mac, or the

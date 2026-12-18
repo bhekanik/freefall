@@ -110,6 +110,7 @@ public struct SessionEvents {
     public var axQuery: (AXQuery, Int, Double) -> Void = { _, _, _ in }  // (query, elements, ms)
     /// A point or ink line was shown on the overlay.
     public var guide: (GuideMark) -> Void = { _ in }
+    public var escapeStop: () -> Void = {}
     public init() {}
 }
 
@@ -250,6 +251,7 @@ public final class ClientSession {
     }
 
     /// Silence now (talk shortcut, Esc). Queued lines are dropped too.
+    public var isSpeaking: Bool { speaker?.isSpeaking == true }
     public func stopSpeaking() { speaker?.stop() }
 
     /// One Esc: stop talking and wipe the drawings (the brain hears it).
@@ -1373,6 +1375,7 @@ public final class ClientSession {
         if scope == .escape {
             voice.flush()
             escapePressed()
+            DispatchQueue.main.async { [weak self] in self?.events.escapeStop() }
         }
         inFlight = nil
         busy = false

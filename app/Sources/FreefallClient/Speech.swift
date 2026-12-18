@@ -10,10 +10,13 @@ import Foundation
 /// `stop()` silences either engine at once (talk shortcut, Esc).
 public protocol SpeechEngine: AnyObject {
     var name: String { get }
-    /// Queue one line; lines play in order.
+    var isSpeaking: Bool { get }
     func speak(_ text: String)
-    /// Stop now and drop everything queued.
     func stop()
+}
+
+public extension SpeechEngine {
+    var isSpeaking: Bool { false }
 }
 
 /// What the user picked in Settings > Voice.
@@ -151,6 +154,7 @@ public final class SystemSpeech: SpeechEngine {
         synth.speak(u)  // queued after anything still speaking
     }
 
+    public var isSpeaking: Bool { synth.isSpeaking }
     public func stop() { synth.stopSpeaking(at: .immediate) }
 
     /// Installed voices for the Settings picker: (identifier, "Name (language)").
@@ -165,8 +169,13 @@ public final class SystemSpeech: SpeechEngine {
 
 /// Where streamed PCM16 24 kHz mono audio goes. `VoicePlayer` plays it.
 public protocol PCMSink: AnyObject {
+    var isPlaying: Bool { get }
     func play(_ pcm: Data)
     func flush()
+}
+
+public extension PCMSink {
+    var isPlaying: Bool { false }
 }
 
 extension VoicePlayer: PCMSink {}
@@ -249,6 +258,11 @@ public final class OpenAISpeech: SpeechEngine {
         let gen = generation
         if start { worker = Task { [weak self] in await self?.drain(gen) } }
         lock.unlock()
+    }
+
+    public var isSpeaking: Bool {
+        let busy = lock.withLock { worker != nil || !queue.isEmpty }
+        return busy || sink.isPlaying
     }
 
     public func stop() {

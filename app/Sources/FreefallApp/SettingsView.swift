@@ -365,7 +365,14 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent("Format") { Text("24 kHz mono, 40 ms chunks").font(T.mono).foregroundStyle(P.ink2) }
-                Text("The microphone opens while you hold the talk keys, and stays open while Live is on. A chosen microphone that is unplugged falls back to the system default.")
+                Toggle(isOn: $state.handsFreeEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hands-free talk shortcut")
+                        Text("Press the talk shortcut once to keep listening continuously with your chosen speech-to-text and model. Freefall sends each request after a pause and stops when you press the shortcut again or Esc twice.")
+                            .font(T.callout).foregroundStyle(P.ink2)
+                    }
+                }
+                Text("A chosen microphone that is unplugged falls back to the system default.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
             Section(header: FormHeader("Speech to text")) {

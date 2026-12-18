@@ -202,7 +202,13 @@ public final class VoicePlayer {
     let node = AVAudioPlayerNode()
     let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
     var started = false
+    private let stateLock = NSLock()
+    private var pendingBuffers = 0
     public var onLevel: ((Double) -> Void)?
+
+    public var isPlaying: Bool {
+        stateLock.withLock { pendingBuffers > 0 }
+    }
 
     public init() {}
 
@@ -222,17 +228,24 @@ public final class VoicePlayer {
             node.play()
             started = true
         }
-        node.scheduleBuffer(buf)
+        stateLock.withLock { pendingBuffers += 1 }
+        node.scheduleBuffer(buf) { [weak self] in
+            self?.stateLock.withLock {
+                if let self, self.pendingBuffers > 0 { self.pendingBuffers -= 1 }
+            }
+        }
     }
 
     /// Barge-in: drop whatever is still queued.
     public func flush() {
+        stateLock.withLock { pendingBuffers = 0 }
         guard started else { return }
         node.stop()
         node.play()
     }
 
     public func stop() {
+        stateLock.withLock { pendingBuffers = 0 }
         guard started else { return }
         node.stop()
         engine.stop()
