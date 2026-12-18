@@ -51,6 +51,12 @@ extension OnboardingView {
 
     var voiceNote: String {
         if state.voiceEngine == .system { return "Spoken on this Mac. Nothing leaves it." }
+        if state.voiceEngine == .custom {
+            if let host = Speech.validatedCustomEndpoint(state.voiceEndpoint)?.host {
+                return "Each reply's text goes to \(host)."
+            }
+            return "Configure the custom endpoint in Settings > Voice. Until then it speaks on this Mac."
+        }
         return state.keyIsSaved("OPENAI_API_KEY")
             ? "Each reply's text goes to OpenAI." : "Needs an OpenAI key. Until then it speaks on this Mac."
     }
