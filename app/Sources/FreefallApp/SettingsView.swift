@@ -85,6 +85,7 @@ struct SettingsView: View {
                     Text("Careful waits for the screen to settle after every step.").font(T.callout).foregroundStyle(P.ink2)
                 }
                 Toggle("Show the buddy", isOn: $state.showBuddy)
+                Toggle("Show floating Live HUD", isOn: $state.showLiveHUD)
                 Toggle("Follow my cursor when idle", isOn: $state.followCursor)
             }
             Section(header: FormHeader("Drawing on screen")) {
@@ -370,6 +371,17 @@ struct SettingsView: View {
                         Text("Hands-free talk shortcut")
                         Text("Press the talk shortcut once to keep listening continuously with your chosen speech-to-text and model. Freefall sends each request after a pause and stops when you press the shortcut again or Esc twice.")
                             .font(T.callout).foregroundStyle(P.ink2)
+                    }
+                }
+                if state.handsFreeEnabled {
+                    HStack {
+                        Text("Pause before sending")
+                        Spacer()
+                        Text(String(format: "%.1fs", state.handsFreePause))
+                            .font(T.mono.monospacedDigit())
+                            .foregroundStyle(P.ink2)
+                        Slider(value: $state.handsFreePause, in: 1.0...3.0, step: 0.1).frame(width: 150)
+                            .accessibilityLabel("Pause before sending")
                     }
                 }
                 Text("A chosen microphone that is unplugged falls back to the system default.")

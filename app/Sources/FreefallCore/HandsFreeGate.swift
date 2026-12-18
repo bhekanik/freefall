@@ -36,7 +36,7 @@ public struct HandsFreeGate: Sendable {
         preRollChunks: Int = 6,
         minOnsetFrames: Int = 2,
         minSpeechDuration: TimeInterval = 0.25,
-        silenceDuration: TimeInterval = 1.15,
+        silenceDuration: TimeInterval = 1.85,
         maxUtteranceDuration: TimeInterval = 30.0,
         unmuteCooldown: TimeInterval = 0.5
     ) {

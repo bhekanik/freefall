@@ -253,6 +253,12 @@ public final class ClientSession {
     /// Silence now (talk shortcut, Esc). Queued lines are dropped too.
     public var isSpeaking: Bool { speaker?.isSpeaking == true }
     public func stopSpeaking() { speaker?.stop() }
+    public func speakSummary(_ text: String) {
+        guard live == nil else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        speaker?.speak(t)
+    }
 
     /// One Esc: stop talking and wipe the drawings (the brain hears it).
     /// Esc twice still stops everything.
@@ -792,6 +798,15 @@ public final class ClientSession {
     /// The frontmost app name the brain may see (it goes into the planner's
     /// context): in Private mode only the target's own name, never another
     /// app's; on the whole screen, whichever app is in front.
+    static func runningAppNames() -> [String] {
+        let own = Bundle.main.bundleIdentifier
+        let names = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != own }
+            .compactMap { $0.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return Array(Set(names)).sorted().prefix(25).map { $0 }
+    }
+
     static func reportedFrontmost(name: String?, pid: pid_t?, hasTarget: Bool, targetPID: pid_t?) -> String? {
         guard hasTarget else { return name }
         guard let pid, let targetPID, pid == targetPID else { return nil }
@@ -885,6 +900,10 @@ public final class ClientSession {
         var data = (try? JSONValue.from(s)) ?? [:]
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
+            if !config.isPrivate {
+                let apps = Self.runningAppNames()
+                if !apps.isEmpty { o["open_apps"] = .array(apps.map { .string($0) }) }
+            }
             data = .object(o)
         }
         connection.send(Envelope(type: EventType.clientState, session: sessionID, ts: clock.now(), data: data))

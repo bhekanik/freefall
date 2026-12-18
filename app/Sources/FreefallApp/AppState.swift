@@ -250,7 +250,22 @@ final class AppState: ObservableObject {
             if !handsFreeEnabled && handsFreeActive { stopHandsFree() }
         }
     }
+    @Published var handsFreePause: Double {
+        didSet {
+            let clamped = min(3.0, max(1.0, handsFreePause))
+            defaults.set(clamped, forKey: "handsFreePause")
+            audioWatchLock.lock()
+            handsFreeGate.silenceDuration = clamped
+            audioWatchLock.unlock()
+        }
+    }
+    @Published var showLiveHUD: Bool { didSet { defaults.set(showLiveHUD, forKey: "showLiveHUD") } }
+    @Published var liveMicLevel: Double = 0
     @Published var handsFreeActive = false
+    @Published var hudGraceTaskRun: String?
+    private var hudGraceTimer: DispatchWorkItem?
+    private var activeTaskRun: String?
+    private var taskSpoke = false
     private var handsFreeGate = HandsFreeGate()
     @Published var voiceLocal: Bool { didSet { defaults.set(voiceLocal, forKey: "voiceLocal") } }
     @Published var voiceLocalURL: String { didSet { defaults.set(voiceLocalURL, forKey: "voiceLocalURL") } }
@@ -531,6 +546,9 @@ final class AppState: ObservableObject {
         autoStartBrain = d.object(forKey: "autoStartBrain") as? Bool ?? true
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
         handsFreeEnabled = d.bool(forKey: "handsFreeEnabled")
+        let storedPause = d.object(forKey: "handsFreePause") as? Double ?? 1.85
+        handsFreePause = min(3.0, max(1.0, storedPause))
+        showLiveHUD = d.object(forKey: "showLiveHUD") as? Bool ?? true
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLocalURL = d.string(forKey: "voiceLocalURL") ?? ""
         voiceLocalModel = d.string(forKey: "voiceLocalModel") ?? ""
@@ -558,6 +576,7 @@ final class AppState: ObservableObject {
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
+        handsFreeGate.silenceDuration = handsFreePause
     }
 
     /// macOS's own shortcut table and enabled keyboards (read-only preferences).
@@ -1035,6 +1054,7 @@ final class AppState: ObservableObject {
             if !l.on && self.live { self.endLive(notify: false) }
         }
         s.events.say = { [weak self] text in
+            self?.taskSpoke = true
             self?.demoSaid = text
             self?.showAnswer(text)
         }
@@ -1241,6 +1261,7 @@ final class AppState: ObservableObject {
         mic.onLevel = { [weak self] lv in
             DispatchQueue.main.async {
                 guard let self, self.audioGeneration == gen else { return }
+                self.liveMicLevel = lv
                 self.overlay.model.setMicLevel(lv)
             }
         }
@@ -1406,6 +1427,7 @@ final class AppState: ObservableObject {
         mic.stop()
         endAudioCapture()
         if notify { session?.stopLive() }
+        liveMicLevel = 0
         overlay.model.setMicLevel(0)
         overlay.model.set(state: .idle)
     }
@@ -1603,7 +1625,11 @@ final class AppState: ObservableObject {
     }
 
     /// The planner context for the brain: the memory when on, else "".
-    var memoryContext: String { companion.memoryEnabled ? memory.context() : "" }
+    var memoryContext: String {
+        guard companion.memoryEnabled else { return "" }
+        let ctx = memory.context()
+        return ctx.isEmpty ? "Session memory enabled." : ctx
+    }
 
     func sendMemory() {
         guard status == .connected else { return }
@@ -1612,18 +1638,51 @@ final class AppState: ObservableObject {
 
     func clearMemory() {
         try? memory.clear()
-        sendMemory()
+        if status == .connected { session?.setMemory("") }
         objectWillChange.send()
     }
 
     // MARK: - Task bookkeeping
 
+    var hudTask: TaskRecord? {
+        if let active = current { return active }
+        if let run = hudGraceTaskRun { return tasks.first { $0.run == run } }
+        if handsFreeActive { return tasks.first }
+        return nil
+    }
+
+    var shouldShowLiveHUD: Bool {
+        showLiveHUD && onboarded && forcedMode == nil && (handsFreeActive || listening || live || current != nil || hudGraceTaskRun != nil)
+    }
+
     func taskUpdated(_ t: TaskUpdated) {
+        let runKey = TaskBook.run(session: brainSession, task: t.task_id)
+        if t.state == "active" && activeTaskRun != runKey {
+            activeTaskRun = runKey
+            taskSpoke = false
+            hudGraceTimer?.cancel()
+            hudGraceTimer = nil
+            hudGraceTaskRun = nil
+        }
         TaskBook.update(t, session: brainSession, mode: effectiveMode.rawValue, in: &tasks)
-        // Task ids restart with each brain session; this set is cleared on connect.
         if MemoryPolicy.remembers(t, memoryOn: companion.memoryEnabled, firstRun: forcedMode != nil),
            rememberedTaskIDs.insert(t.task_id).inserted {
             remember(task: t.title)
+        }
+        if t.state == "done" || t.state == "stopped" {
+            hudGraceTaskRun = runKey
+            hudGraceTimer?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                if self?.hudGraceTaskRun == runKey { self?.hudGraceTaskRun = nil }
+            }
+            hudGraceTimer = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
+            if t.state == "done", voiceOn, !taskSpoke, forcedMode == nil,
+               let summary = t.notes?.last?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !summary.isEmpty {
+                taskSpoke = true
+                session?.speakSummary(summary)
+            }
         }
         HistoryStore.save(tasks, session: brainSession)
         demoProgress(t)

@@ -85,6 +85,23 @@ import Testing
         #expect(ApplicationNames.installed("Gamma", directories: [one.path, two.path]) == nil)
     }
 
+    @Test func releaseChannelSuffixMatchesUnambiguously() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let beta = try writeApp(in: dir, file: "T3 Code (Beta)")
+        #expect(path(ApplicationNames.installed("T3 Code", directories: [dir.path])) == real(beta))
+        #expect(ApplicationNames.match("T3 Code", url: beta) == .channelStripped)
+
+        let stable = try writeApp(in: dir, file: "T3 Code")
+        #expect(path(ApplicationNames.installed("T3 Code", directories: [dir.path])) == real(stable))
+
+        let dir2 = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir2) }
+        try writeApp(in: dir2, file: "Editor (Alpha)")
+        try writeApp(in: dir2, file: "Editor (Beta)")
+        #expect(ApplicationNames.installed("Editor", directories: [dir2.path]) == nil)
+    }
+
     // MARK: - Private mode: only the shared app opens, whatever name is used
 
     private func executor(target: String, dir: URL, mode: InputMode = .dryRun) -> (Executor, () -> [OpenTarget]) {

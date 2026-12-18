@@ -702,6 +702,7 @@ public final class Executor {
             return t
         }
         if !name.hasPrefix("/"), !name.hasPrefix("~"), let url = Apps.find(name)?.bundleURL { return .app(path: url.path) }
+        if let running = ApplicationNames.running(name) { return running }
         return ApplicationNames.installed(name)
     }
 

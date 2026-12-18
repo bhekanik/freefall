@@ -99,4 +99,32 @@ struct HandsFreeGateTests {
             t += 0.04
         }
     }
+
+    @Test func defaultPausePreservesMidSentenceThinkingPause() {
+        var gate = HandsFreeGate()
+        let voice = chunk(7000)
+        let quiet = chunk(0)
+        var t = 0.0
+        for _ in 0..<10 {
+            _ = gate.push(pcm: voice, now: t, muted: false)
+            t += 0.04
+        }
+        for _ in 0..<30 {
+            #expect(gate.push(pcm: quiet, now: t, muted: false) == .none)
+            t += 0.04
+        }
+        for _ in 0..<10 {
+            #expect(gate.push(pcm: voice, now: t, muted: false) == .none)
+            t += 0.04
+        }
+        var committed = false
+        for _ in 0..<60 {
+            if case .commit = gate.push(pcm: quiet, now: t, muted: false) {
+                committed = true
+                break
+            }
+            t += 0.04
+        }
+        #expect(committed)
+    }
 }
